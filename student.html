@@ -62,7 +62,7 @@ h3{margin:0 0 6px;font-size:1.02rem}
 .opt{display:flex;gap:10px;align-items:flex-start;padding:8px 12px;border:1px solid var(--line);border-radius:10px;margin:6px 0;cursor:pointer;background:var(--card)}
 .opt input{margin-top:5px;accent-color:var(--accent);width:18px;height:18px}
 .opt.sel{border-color:var(--accent);background:var(--accent-soft)}
-input.gap{font:inherit;color:var(--ink);background:var(--bg);border:0;border-bottom:2px solid var(--accent);border-radius:6px 6px 0 0;padding:2px 8px;margin:0 4px;min-width:7em;max-width:100%}
+input.gap{font:inherit;color:var(--ink);background:var(--bg);border:0;border-bottom:2px solid var(--accent);border-radius:6px 6px 0 0;padding:2px 8px;margin:0 4px;min-width:2.5em;max-width:100%;text-align:center}
 .hint{color:var(--muted);font-size:.85rem;margin-left:4px}
 textarea{width:100%;min-height:130px;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
@@ -215,7 +215,9 @@ function hwForm(h){
       f[p.id]=f[p.id]||[];
       const flow=p.layout==='flow';
       const sentences=(p.items||[]).map((it,i)=>{
-        const inp=`<input class="gap" data-hw="${h.id}" data-p="${p.id}" data-i="${i}" value="${esc(f[p.id][i]||'')}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Answer ${i+1}">`;
+        const maxLen=(it.accept&&it.accept.length)?Math.max(...it.accept.map(a=>String(a).length)):6;
+        const gapW=Math.max(3,Math.min(16,maxLen+2));
+        const inp=`<input class="gap" style="width:${gapW}ch" data-hw="${h.id}" data-p="${p.id}" data-i="${i}" value="${esc(f[p.id][i]||'')}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Answer ${i+1}">`;
         const s=esc(it.s||'___'); const has=s.includes('___');
         const hint=it.hint?`<span class="hint">(${esc(it.hint)})</span>`:'';
         const sentence=has?s.replace('___',inp+hint):s+' '+inp+hint;
