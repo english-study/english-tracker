@@ -73,6 +73,9 @@ textarea{width:100%;min-height:130px;font:inherit;color:var(--ink);background:va
 .res.bad{border-color:var(--bad);background:var(--bad-soft)}
 .res p{margin:3px 0}
 .why{color:var(--muted);font-size:.93rem}
+.q.flow .qt{line-height:2.1}
+b.ok{color:var(--ok)}
+b.bad{color:var(--bad)}
 /* words */
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
 .wc{perspective:900px}
@@ -210,11 +213,17 @@ function hwForm(h){
     }
     if(p.type==='gaps'){
       f[p.id]=f[p.id]||[];
-      return `<div class="part">${esc(title)}${p.hint?` <span class="muted" style="font-weight:400">· ${esc(p.hint)}</span>`:''}</div>`+(p.items||[]).map((it,i)=>{
+      const flow=p.layout==='flow';
+      const sentences=(p.items||[]).map((it,i)=>{
         const inp=`<input class="gap" data-hw="${h.id}" data-p="${p.id}" data-i="${i}" value="${esc(f[p.id][i]||'')}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Answer ${i+1}">`;
         const s=esc(it.s||'___'); const has=s.includes('___');
-        return `<div class="q"><p class="qt"><b>${i+1}.</b> ${has?s.replace('___',inp):s+' '+inp}${it.hint?`<span class="hint">(${esc(it.hint)})</span>`:''}</p></div>`;
-      }).join('');
+        const sentence=has?s.replace('___',inp):s+' '+inp;
+        const hint=it.hint?`<span class="hint">(${esc(it.hint)})</span>`:'';
+        if(flow) return (it.break_before?'<br><br>':'')+sentence+hint;
+        return `<div class="q"><p class="qt"><b>${i+1}.</b> ${sentence}${hint}</p></div>`;
+      });
+      if(flow) return `<div class="part">${esc(title)}${p.hint?` <span class="muted" style="font-weight:400">· ${esc(p.hint)}</span>`:''}</div><div class="q flow"><p class="qt">${sentences.join(' ')}</p></div>`;
+      return `<div class="part">${esc(title)}${p.hint?` <span class="muted" style="font-weight:400">· ${esc(p.hint)}</span>`:''}</div>`+sentences.join('');
     }
     if(p.type==='writing'){
       f[p.id]=f[p.id]||'';
@@ -242,7 +251,15 @@ function hwResults(h){
         (r.ok?`<p>✓ ${esc(r.given)}. ${esc(opts[gi]||'')}</p>${why[ci]?`<p class="why">${esc(why[ci])}</p>`:''}`
              :`<p>✗ Your answer: ${esc(r.given||'no answer')}${gi>=0?'. '+esc(opts[gi]||''):''}</p>${gi>=0&&why[gi]?`<p class="why">${esc(why[gi])}</p>`:''}<p>✓ Correct: ${esc(r.correct)}. ${esc(opts[ci]||'')}</p>${why[ci]?`<p class="why">${esc(why[ci])}</p>`:''}`)+`</div>`;
     });
-    if(p.type==='gaps') (d.items||[]).forEach((r,i)=>{
+    if(p.type==='gaps'&&p.layout==='flow'){
+      out+='<div class="q flow"><p class="qt">'+(d.items||[]).map((r,i)=>{
+        const it=(p.items||[])[i]||{};
+        const filled=r.ok?`<b class="ok">${esc(r.given||'…')}</b>`:`<b class="bad">${esc(r.given||'…')}</b> <span class="why">(${esc((r.accepted||[]).join(' or '))})</span>`;
+        const s=esc(it.s||'___').replace('___',filled);
+        return (it.break_before?'<br><br>':'')+s;
+      }).join(' ')+'</p></div>';
+    }
+    else if(p.type==='gaps') (d.items||[]).forEach((r,i)=>{
       const it=(p.items||[])[i]||{}, s=esc(it.s||'___').replace('___',`<b>${esc(r.given||'…')}</b>`);
       out+=`<div class="res ${r.ok?'ok':'bad'}"><p>${r.ok?'✓':'✗'} <b>${i+1}.</b> ${s}</p>${r.ok?'':`<p class="why">Correct: ${esc((r.accepted||[]).join('  or  '))}</p>`}</div>`;
     });
