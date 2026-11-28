@@ -217,10 +217,10 @@ function hwForm(h){
       const sentences=(p.items||[]).map((it,i)=>{
         const inp=`<input class="gap" data-hw="${h.id}" data-p="${p.id}" data-i="${i}" value="${esc(f[p.id][i]||'')}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Answer ${i+1}">`;
         const s=esc(it.s||'___'); const has=s.includes('___');
-        const sentence=has?s.replace('___',inp):s+' '+inp;
         const hint=it.hint?`<span class="hint">(${esc(it.hint)})</span>`:'';
-        if(flow) return (it.break_before?'<br><br>':'')+sentence+hint;
-        return `<div class="q"><p class="qt"><b>${i+1}.</b> ${sentence}${hint}</p></div>`;
+        const sentence=has?s.replace('___',inp+hint):s+' '+inp+hint;
+        if(flow) return (it.break_before?'<br><br>':'')+sentence;
+        return `<div class="q"><p class="qt"><b>${i+1}.</b> ${sentence}</p></div>`;
       });
       if(flow) return `<div class="part">${esc(title)}${p.hint?` <span class="muted" style="font-weight:400">· ${esc(p.hint)}</span>`:''}</div><div class="q flow"><p class="qt">${sentences.join(' ')}</p></div>`;
       return `<div class="part">${esc(title)}${p.hint?` <span class="muted" style="font-weight:400">· ${esc(p.hint)}</span>`:''}</div>`+sentences.join('');
