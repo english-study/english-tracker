@@ -245,6 +245,9 @@ function hwForm(h){
         ${(it.options||[]).map((o,k)=>`<label class="opt ${f[p.id][i]===LET[k]?'sel':''}"><input type="radio" name="${h.id}-${p.id}-${i}" data-hw="${h.id}" data-p="${p.id}" data-i="${i}" value="${LET[k]}" ${f[p.id][i]===LET[k]?'checked':''}><span>${esc(o.label)}</span></label>`).join('')}</div>`).join('');
       return `<div class="part">${esc(title)}</div>${intro}${qs}`;
     }
+    if(p.type==='read'){
+      return `<div class="part">${esc(title)}</div><div class="q"><p class="qt">${rich(p.body||'')}</p></div>`;
+    }
     return '';
   }).join('');
   return html+`<p style="margin-top:14px"><button class="btn primary" data-submit="${h.id}">Check my homework</button> <span class="hint" id="msg-${h.id}"></span></p>`;
@@ -292,6 +295,7 @@ function hwResults(h){
         return `<div class="row" style="margin-top:6px"><span>${esc((results[k]||{}).name||k)}</span><span class="muted">${tally[k]||0}/${(p.items||[]).length}</span></div><div class="bar"><i style="width:${pct}%"></i></div>`;
       }).join('');
     }
+    if(p.type==='read'){ out+='<div class="res ok"><p>✓ Read</p></div>'; }
   });
   return out+`<p style="margin-top:14px"><button class="btn" data-retry="${h.id}">Do it again</button></p>`;
 }
