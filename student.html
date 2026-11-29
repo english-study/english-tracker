@@ -125,6 +125,8 @@ const SUPABASE_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSI
 
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+/* esc + bare-URL links + newlines -> <br>, for longer teacher-written text (writing prompts, quiz intros) */
+const rich=s=>esc(s).replace(/(https?:\/\/[^\s<]+)/g,m=>`<a href="${m}" target="_blank" rel="noopener">${m}</a>`).replace(/\n/g,'<br>');
 const LET='ABCDEFGH';
 const params=new URLSearchParams(location.search);
 const DEMO=params.has('demo');
@@ -229,11 +231,19 @@ function hwForm(h){
     }
     if(p.type==='writing'){
       f[p.id]=f[p.id]||'';
-      return `<div class="part">${esc(title)}</div><div class="q"><p class="qt">${esc(p.prompt||'')}</p>
+      return `<div class="part">${esc(title)}</div><div class="q"><p class="qt">${rich(p.prompt||'')}</p>
         ${(p.expressions||[]).length?`<div class="chips">${p.expressions.map(e=>`<span class="pill blue">${esc(e)}</span>`).join('')}</div>`:''}
         <textarea data-hw="${h.id}" data-p="${p.id}" data-w="1" placeholder="Write here…">${esc(f[p.id])}</textarea>
         <p class="hint" id="wc-${h.id}-${p.id}">${wordsCount(f[p.id])} words${p.min_words?' · at least '+p.min_words:''}</p>
-        ${p.after?`<p class="muted">${esc(p.after)}</p>`:''}</div>`;
+        ${p.after?`<p class="muted">${rich(p.after)}</p>`:''}</div>`;
+    }
+    if(p.type==='quiz'){
+      f[p.id]=f[p.id]||[];
+      const intro=p.intro?`<div class="q"><p class="qt">${rich(p.intro)}</p></div>`:'';
+      const qs=(p.items||[]).map((it,i)=>`
+        <div class="q"><p class="qt"><b>${i+1}.</b> ${esc(it.q)}</p>
+        ${(it.options||[]).map((o,k)=>`<label class="opt ${f[p.id][i]===LET[k]?'sel':''}"><input type="radio" name="${h.id}-${p.id}-${i}" data-hw="${h.id}" data-p="${p.id}" data-i="${i}" value="${LET[k]}" ${f[p.id][i]===LET[k]?'checked':''}><span>${esc(o.label)}</span></label>`).join('')}</div>`).join('');
+      return `<div class="part">${esc(title)}</div>${intro}${qs}`;
     }
     return '';
   }).join('');
@@ -266,6 +276,22 @@ function hwResults(h){
       out+=`<div class="res ${r.ok?'ok':'bad'}"><p>${r.ok?'✓':'✗'} <b>${i+1}.</b> ${s}</p>${r.ok?'':`<p class="why">Correct: ${esc((r.accepted||[]).join('  or  '))}</p>`}</div>`;
     });
     if(p.type==='writing'){ const r=(d.items||[])[0]||{}; out+=`<div class="res"><p>${r.words||0} words${r.min_words?' (minimum '+r.min_words+')':''} ${r.enough?'✓':'· a bit short'}</p><p class="why">Adriana reads your text and tells you about it in the lesson.</p></div>`; }
+    if(p.type==='quiz'){
+      const r=(d.items||[])[0]||{}, tally=r.tally||{}, top=r.top||[], results=p.results||{};
+      const keys=Object.keys(results).length?Object.keys(results):Object.keys(tally);
+      const total=keys.reduce((a,k)=>a+(tally[k]||0),0)||1;
+      if(!top.length){
+        out+='<div class="res"><p>No answer yet.</p></div>';
+      } else {
+        out+=`<div class="res ok"><p><b>Your result: ${esc(top.map(k=>(results[k]||{}).name||k).join(' & '))}</b></p>`+
+          top.map(k=>`<p>${esc((results[k]||{}).text||'')}</p>${(results[k]||{}).note?`<p class="why">${esc(results[k].note)}</p>`:''}`).join('')+
+          `</div>`;
+      }
+      out+=keys.map(k=>{
+        const pct=Math.round(100*(tally[k]||0)/total);
+        return `<div class="row" style="margin-top:6px"><span>${esc((results[k]||{}).name||k)}</span><span class="muted">${tally[k]||0}/${(p.items||[]).length}</span></div><div class="bar"><i style="width:${pct}%"></i></div>`;
+      }).join('');
+    }
   });
   return out+`<p style="margin-top:14px"><button class="btn" data-retry="${h.id}">Do it again</button></p>`;
 }
@@ -282,11 +308,11 @@ function viewHomework(){
 async function submitHw(id){
   const h=data.homework.find(x=>x.id===id), f=form[id]||{}, parts=(h.content&&h.content.parts)||[], answers={};
   parts.forEach(p=>{
-    if(p.type==='choice') answers[p.id]=(p.items||[]).map((_,i)=>(f[p.id]||[])[i]||'');
+    if(p.type==='choice'||p.type==='quiz') answers[p.id]=(p.items||[]).map((_,i)=>(f[p.id]||[])[i]||'');
     else if(p.type==='gaps') answers[p.id]=(p.items||[]).map((_,i)=>(f[p.id]||[])[i]||'');
     else if(p.type==='writing') answers[p.id]=f[p.id]||'';
   });
-  const empty=parts.some(p=>(p.type==='choice'||p.type==='gaps')&&(p.items||[]).some((_,i)=>!(f[p.id]||[])[i]));
+  const empty=parts.some(p=>(p.type==='choice'||p.type==='gaps'||p.type==='quiz')&&(p.items||[]).some((_,i)=>!(f[p.id]||[])[i]));
   if(empty && !confirm('Some answers are empty. Check anyway?')) return;
   const btn=$(`[data-submit="${id}"]`); btn.disabled=true; $('#msg-'+id).textContent='Checking…';
   try{
