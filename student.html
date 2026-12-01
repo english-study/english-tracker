@@ -73,6 +73,9 @@ textarea{width:100%;min-height:130px;font:inherit;color:var(--ink);background:va
 .res.bad{border-color:var(--bad);background:var(--bad-soft)}
 .res p{margin:3px 0}
 .why{color:var(--muted);font-size:.93rem}
+.yt-wrap{position:relative;width:100%;max-width:560px;aspect-ratio:16/9;margin:10px 0}
+.yt-wrap iframe{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:10px}
+.hw-img{width:100%;max-width:480px;border-radius:12px;display:block;margin:4px 0 14px}
 .q.flow .qt{line-height:2.1}
 b.ok{color:var(--ok)}
 b.bad{color:var(--bad)}
@@ -126,7 +129,12 @@ const SUPABASE_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSI
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 /* esc + bare-URL links + newlines -> <br>, for longer teacher-written text (writing prompts, quiz intros) */
-const rich=s=>esc(s).replace(/(https?:\/\/[^\s<]+)/g,m=>`<a href="${m}" target="_blank" rel="noopener">${m}</a>`).replace(/\n/g,'<br>');
+const ytId=u=>{ const m=u.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/))([a-zA-Z0-9_-]{6,15})/); return m?m[1]:null; };
+const rich=s=>esc(s).replace(/(https?:\/\/[^\s<]+)/g,m=>{
+  const id=ytId(m);
+  if(id) return `<div class="yt-wrap"><iframe src="https://www.youtube.com/embed/${id}" title="YouTube video" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>`;
+  return `<a href="${m}" target="_blank" rel="noopener">${m}</a>`;
+}).replace(/\n/g,'<br>');
 const LET='ABCDEFGH';
 const params=new URLSearchParams(location.search);
 const DEMO=params.has('demo');
@@ -226,8 +234,9 @@ function hwForm(h){
         if(flow) return (it.break_before?'<br><br>':'')+sentence;
         return `<div class="q"><p class="qt"><b>${i+1}.</b> ${sentence}</p></div>`;
       });
-      if(flow) return `<div class="part">${esc(title)}${p.hint?` <span class="muted" style="font-weight:400">· ${esc(p.hint)}</span>`:''}</div><div class="q flow"><p class="qt">${sentences.join(' ')}</p></div>`;
-      return `<div class="part">${esc(title)}${p.hint?` <span class="muted" style="font-weight:400">· ${esc(p.hint)}</span>`:''}</div>`+sentences.join('');
+      const img=p.img?`<img class="hw-img" src="${esc(p.img)}" alt="${esc(p.img_alt||'')}">`:'';
+      if(flow) return `<div class="part">${esc(title)}${p.hint?` <span class="muted" style="font-weight:400">· ${esc(p.hint)}</span>`:''}</div>${img}<div class="q flow"><p class="qt">${sentences.join(' ')}</p></div>`;
+      return `<div class="part">${esc(title)}${p.hint?` <span class="muted" style="font-weight:400">· ${esc(p.hint)}</span>`:''}</div>${img}`+sentences.join('');
     }
     if(p.type==='writing'){
       f[p.id]=f[p.id]||'';
@@ -267,6 +276,7 @@ function hwResults(h){
              :`<p>✗ Your answer: ${esc(r.given||'no answer')}${gi>=0?'. '+esc(opts[gi]||''):''}</p>${gi>=0&&why[gi]?`<p class="why">${esc(why[gi])}</p>`:''}<p>✓ Correct: ${esc(r.correct)}. ${esc(opts[ci]||'')}</p>${why[ci]?`<p class="why">${esc(why[ci])}</p>`:''}`)+`</div>`;
     });
     if(p.type==='gaps'&&p.layout==='flow'){
+      out+=(p.img?`<img class="hw-img" src="${esc(p.img)}" alt="${esc(p.img_alt||'')}">`:'');
       out+='<div class="q flow"><p class="qt">'+(d.items||[]).map((r,i)=>{
         const it=(p.items||[])[i]||{};
         const filled=r.ok?`<b class="ok">${esc(r.given||'…')}</b>`:`<b class="bad">${esc(r.given||'…')}</b> <span class="why">(${esc((r.accepted||[]).join(' or '))})</span>`;
@@ -274,10 +284,10 @@ function hwResults(h){
         return (it.break_before?'<br><br>':'')+s;
       }).join(' ')+'</p></div>';
     }
-    else if(p.type==='gaps') (d.items||[]).forEach((r,i)=>{
+    else if(p.type==='gaps'){ if(p.img) out+=`<img class="hw-img" src="${esc(p.img)}" alt="${esc(p.img_alt||'')}">`; (d.items||[]).forEach((r,i)=>{
       const it=(p.items||[])[i]||{}, s=esc(it.s||'___').replace('___',`<b>${esc(r.given||'…')}</b>`);
       out+=`<div class="res ${r.ok?'ok':'bad'}"><p>${r.ok?'✓':'✗'} <b>${i+1}.</b> ${s}</p>${r.ok?'':`<p class="why">Correct: ${esc((r.accepted||[]).join('  or  '))}</p>`}</div>`;
-    });
+    }); }
     if(p.type==='writing'){ const r=(d.items||[])[0]||{}; out+=`<div class="res"><p>${r.words||0} words${r.min_words?' (minimum '+r.min_words+')':''} ${r.enough?'✓':'· a bit short'}</p><p class="why">Adriana reads your text and tells you about it in the lesson.</p></div>`; }
     if(p.type==='quiz'){
       const r=(d.items||[])[0]||{}, tally=r.tally||{}, top=r.top||[], results=p.results||{};
