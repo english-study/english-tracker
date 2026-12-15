@@ -252,7 +252,9 @@ function hwForm(h){
       const qs=(p.items||[]).map((it,i)=>`
         <div class="q"><p class="qt"><b>${i+1}.</b> ${esc(it.q)}</p>
         ${(it.options||[]).map((o,k)=>`<label class="opt ${f[p.id][i]===LET[k]?'sel':''}"><input type="radio" name="${h.id}-${p.id}-${i}" data-hw="${h.id}" data-p="${p.id}" data-i="${i}" value="${LET[k]}" ${f[p.id][i]===LET[k]?'checked':''}><span>${esc(o.label)}</span></label>`).join('')}</div>`).join('');
-      return `<div class="part">${esc(title)}</div>${intro}${qs}`;
+      return `<div class="part">${esc(title)}</div>${intro}${qs}
+        <p style="margin-top:10px"><button type="button" class="btn" data-quizcheck-hw="${h.id}" data-quizcheck-part="${p.id}">Check my result</button> <span class="hint" id="quizmsg-${h.id}-${p.id}"></span></p>
+        <div id="quizres-${h.id}-${p.id}"></div>`;
     }
     if(p.type==='read'){
       return `<div class="part">${esc(title)}</div><div class="q"><p class="qt">${rich(p.body||'')}</p></div>`;
@@ -260,6 +262,34 @@ function hwForm(h){
     return '';
   }).join('');
   return html+`<p style="margin-top:14px"><button class="btn primary" data-submit="${h.id}">Check my homework</button> <span class="hint" id="msg-${h.id}"></span></p>`;
+}
+/* client-side, instant check for 'quiz' parts (personality/typology tests): no right or wrong
+   answer and nothing is graded or sent to the database, so the student can see her result right
+   away, separately from submitting the rest of the homework with 'Check my homework'. */
+function quizTally(p,ans){
+  const tally={};
+  (p.items||[]).forEach((it,i)=>{
+    const given=ans[i]; if(!given) return;
+    const k=LET.indexOf(given); if(k<0) return;
+    const otype=(it.options||[])[k]&&(it.options||[])[k].type;
+    if(otype) tally[otype]=(tally[otype]||0)+1;
+  });
+  let best=0; Object.values(tally).forEach(v=>{if(v>best)best=v;});
+  const top=best>0?Object.keys(tally).filter(k=>tally[k]===best):[];
+  return {tally,top};
+}
+function quizResultHtml(p,ans){
+  const {tally,top}=quizTally(p,ans), results=p.results||{};
+  const keys=Object.keys(results).length?Object.keys(results):Object.keys(tally);
+  const total=keys.reduce((a,k)=>a+(tally[k]||0),0)||1;
+  let out=!top.length?'<div class="res"><p>Answer every question, then check again.</p></div>'
+    :`<div class="res ok"><p><b>Your result: ${esc(top.map(k=>(results[k]||{}).name||k).join(' & '))}</b></p>`+
+      top.map(k=>`<p>${esc((results[k]||{}).text||'')}</p>${(results[k]||{}).note?`<p class="why">${esc(results[k].note)}</p>`:''}`).join('')+`</div>`;
+  out+=keys.map(k=>{
+    const pct=Math.round(100*(tally[k]||0)/total);
+    return `<div class="row" style="margin-top:6px"><span>${esc((results[k]||{}).name||k)}</span><span class="muted">${tally[k]||0}/${(p.items||[]).length}</span></div><div class="bar"><i style="width:${pct}%"></i></div>`;
+  }).join('');
+  return out;
 }
 function hwResults(h){
   const L=h.latest, det=L.detail||{parts:[]}, parts=(h.content&&h.content.parts)||[];
@@ -385,6 +415,16 @@ document.addEventListener('click',e=>{
   const tg=e.target.closest('[data-toggle]'); if(tg){const id=tg.dataset.toggle,h=data.homework.find(x=>x.id===id);openHw[id]=!(openHw[id]!==undefined?openHw[id]:!h.latest);render();return;}
   const rt=e.target.closest('[data-retry]'); if(rt){retry[rt.dataset.retry]=true;form[rt.dataset.retry]={};render();return;}
   const sb=e.target.closest('[data-submit]'); if(sb){submitHw(sb.dataset.submit);return;}
+  const qc=e.target.closest('[data-quizcheck-hw]'); if(qc){
+    const hwId=qc.dataset.quizcheckHw, partId=qc.dataset.quizcheckPart;
+    const h=data.homework.find(x=>x.id===hwId), p=h&&((h.content&&h.content.parts)||[]).find(x=>x.id===partId);
+    const msgEl=$('#quizmsg-'+hwId+'-'+partId), resEl=$('#quizres-'+hwId+'-'+partId);
+    if(!p||!msgEl||!resEl) return;
+    const ans=(form[hwId]||{})[partId]||[];
+    if(!(p.items||[]).every((_,i)=>ans[i])){ msgEl.textContent='Answer every question first.'; return; }
+    msgEl.textContent=''; resEl.innerHTML=quizResultHtml(p,ans);
+    return;
+  }
   const kn=e.target.closest('[data-know]'); if(kn){toggleKnow(kn.dataset.know);return;}
   const fl=e.target.closest('[data-flip]'); if(fl){fl.classList.toggle('on');return;}
 });
