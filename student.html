@@ -143,11 +143,16 @@ const ytEmbed=(id,start,end)=>{
   const src=`https://www.youtube.com/embed/${id}?enablejsapi=1&rel=0&origin=${encodeURIComponent(location.origin)}${start?('&start='+start):''}`;
   return `<div class="yt-wrap"><iframe src="${src}" title="YouTube video" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"${end?` data-yt-end="${end}"`:''}></iframe></div>`;
 };
-const rich=s=>esc(s).replace(/(https?:\/\/[^\s<]+)/g,m=>{
-  const yt=ytParse(m);
-  if(yt) return ytEmbed(yt.id,yt.start,yt.end);
-  return `<a href="${m}" target="_blank" rel="noopener">${m}</a>`;
-}).replace(/\n/g,'<br>');
+/* split on raw (unescaped) URLs FIRST, then escape each piece — escaping the whole string up
+   front turns "&start=67&end=153" into "&amp;start=67&amp;end=153", which ytParse can't read */
+const rich=s=>String(s==null?'':s).split(/(https?:\/\/[^\s<]+)/g).map((part,i)=>{
+  if(i%2===1){ // this piece is a raw URL (odd indices from the capturing split)
+    const yt=ytParse(part);
+    if(yt) return ytEmbed(yt.id,yt.start,yt.end);
+    return `<a href="${esc(part)}" target="_blank" rel="noopener">${esc(part)}</a>`;
+  }
+  return esc(part);
+}).join('').replace(/\n/g,'<br>');
 
 /* ---------- stop a clip at its `end` second, so the student can't watch past it ---------- */
 let ytApiPromise=null;
