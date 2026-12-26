@@ -129,12 +129,66 @@ const SUPABASE_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSI
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 /* esc + bare-URL links + newlines -> <br>, for longer teacher-written text (writing prompts, quiz intros) */
-const ytId=u=>{ const m=u.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/))([a-zA-Z0-9_-]{6,15})/); return m?m[1]:null; };
+/* a pasted YouTube link can carry ?start=SECONDS and/or &end=SECONDS (or t=67s) — Adriana adds these
+   to show only one part of a clip; the player then stops itself at `end` so the student can't keep
+   watching past that point (see ensureYtApi/wireYtStops below). */
+const ytParse=u=>{
+  const m=u.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/))([a-zA-Z0-9_-]{6,15})/);
+  if(!m) return null;
+  const sm=u.match(/[?&](?:start|t)=([0-9]+)s?(?:&|$)/i);
+  const em=u.match(/[?&]end=([0-9]+)s?(?:&|$)/i);
+  return {id:m[1], start:sm?parseInt(sm[1],10):null, end:em?parseInt(em[1],10):null};
+};
+const ytEmbed=(id,start,end)=>{
+  const src=`https://www.youtube.com/embed/${id}?enablejsapi=1&rel=0&origin=${encodeURIComponent(location.origin)}${start?('&start='+start):''}`;
+  return `<div class="yt-wrap"><iframe src="${src}" title="YouTube video" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"${end?` data-yt-end="${end}"`:''}></iframe></div>`;
+};
 const rich=s=>esc(s).replace(/(https?:\/\/[^\s<]+)/g,m=>{
-  const id=ytId(m);
-  if(id) return `<div class="yt-wrap"><iframe src="https://www.youtube.com/embed/${id}" title="YouTube video" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>`;
+  const yt=ytParse(m);
+  if(yt) return ytEmbed(yt.id,yt.start,yt.end);
   return `<a href="${m}" target="_blank" rel="noopener">${m}</a>`;
 }).replace(/\n/g,'<br>');
+
+/* ---------- stop a clip at its `end` second, so the student can't watch past it ---------- */
+let ytApiPromise=null;
+function ensureYtApi(){
+  if(ytApiPromise) return ytApiPromise;
+  ytApiPromise=new Promise(res=>{
+    if(window.YT&&window.YT.Player) return res(window.YT);
+    const prev=window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady=()=>{ if(prev)prev(); res(window.YT); };
+    if(!document.getElementById('yt-iframe-api')){
+      const s=document.createElement('script'); s.id='yt-iframe-api'; s.src='https://www.youtube.com/iframe_api';
+      document.head.appendChild(s);
+    }
+  });
+  return ytApiPromise;
+}
+let ytIntervals=[];
+function wireYtStops(){
+  ytIntervals.forEach(clearInterval); ytIntervals=[];
+  $$('.yt-wrap iframe[data-yt-end]').forEach(ifr=>{
+    const end=parseInt(ifr.dataset.ytEnd,10);
+    if(!end) return;
+    ensureYtApi().then(YT=>{
+      if(!document.body.contains(ifr)) return; // view re-rendered before the API loaded
+      let watching=false;
+      new YT.Player(ifr,{events:{onStateChange:function(e){
+        const player=e.target;
+        if(e.data===YT.PlayerState.PLAYING && !watching){
+          watching=true;
+          const iv=setInterval(()=>{
+            if(!document.body.contains(ifr)){ clearInterval(iv); watching=false; return; }
+            try{
+              if(player.getCurrentTime()>=end){ player.pauseVideo(); player.seekTo(end,true); clearInterval(iv); watching=false; }
+            }catch(err){}
+          },300);
+          ytIntervals.push(iv);
+        } else if(e.data===YT.PlayerState.PAUSED||e.data===YT.PlayerState.ENDED){ watching=false; }
+      }}});
+    });
+  });
+}
 const LET='ABCDEFGH';
 const params=new URLSearchParams(location.search);
 const DEMO=params.has('demo');
@@ -409,6 +463,7 @@ function render(){
   renderTop();
   const v={lessons:viewLessons,homework:viewHomework,words:viewWords,mistakes:viewMistakes}[tab];
   $('#view').innerHTML=v();
+  wireYtStops();
 }
 document.addEventListener('click',e=>{
   const t=e.target.closest('[data-tab]'); if(t){tab=t.dataset.tab;render();return;}
